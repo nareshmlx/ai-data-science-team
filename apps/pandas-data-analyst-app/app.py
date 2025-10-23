@@ -1,14 +1,8 @@
 # BUSINESS SCIENCE
-# Pandas Data Analyst App
+# Pandas Data Analyst App (Updated)
 # -----------------------
 
-# This app is designed to help you analyze data and create data visualizations from natural language requests.
-
-# Imports
-# !pip install git+https://github.com/business-science/ai-data-science-team.git --upgrade
-
 from openai import OpenAI
-
 import streamlit as st
 import pandas as pd
 import plotly.io as pio
@@ -23,83 +17,56 @@ from ai_data_science_team import (
     DataVisualizationAgent,
 )
 
-
-# * APP INPUTS ----
+# ---------------------------
+# App Config
+# ---------------------------
 
 MODEL_LIST = ["gpt-4o-mini", "gpt-4o"]
 TITLE = "Pandas Data Analyst AI Copilot"
 
-# ---------------------------
-# Streamlit App Configuration
-# ---------------------------
-
-st.set_page_config(
-    page_title=TITLE,
-    page_icon="📊",
-)
+st.set_page_config(page_title=TITLE, page_icon="📊")
 st.title(TITLE)
-
-st.markdown("""
-Welcome to the Pandas Data Analyst AI. Upload a CSV or Excel file and ask questions about the data.  
-The AI agent will analyze your dataset and return either data tables or interactive charts.
-""")
-
-with st.expander("Example Questions", expanded=False):
-    st.write(
-        """
-        ##### Bikes Data Set:
-        
-        -  Show the top 5 bike models by extended sales.
-        -  Show the top 5 bike models by extended sales in a bar chart.
-        -  Show the top 5 bike models by extended sales in a pie chart.
-        -  Make a plot of extended sales by month for each bike model. Use a color to identify the bike models.
-        """
-    )
-
-# ---------------------------
-# OpenAI API Key Entry and Test
-# ---------------------------
-
-st.sidebar.header("Enter your OpenAI API Key")
-
-st.session_state["OPENAI_API_KEY"] = st.sidebar.text_input(
-    "API Key",
-    type="password",
-    help="Your OpenAI API key is required for the app to function.",
-)
-
-# Test OpenAI API Key
-if st.session_state["OPENAI_API_KEY"]:
-    # Set the API key for OpenAI
-    client = OpenAI(api_key=st.session_state["OPENAI_API_KEY"])
-
-    # Test the API key (optional)
-    try:
-        # Example: Fetch models to validate the key
-        models = client.models.list()
-        st.success("API Key is valid!")
-    except Exception as e:
-        st.error(f"Invalid API Key: {e}")
-else:
-    st.info("Please enter your OpenAI API Key to proceed.")
-    st.stop()
-
-
-# * OpenAI Model Selection
-
-model_option = st.sidebar.selectbox("Choose OpenAI model", MODEL_LIST, index=0)
-
-llm = ChatOpenAI(model=model_option, api_key=st.session_state["OPENAI_API_KEY"])
-
-
-# ---------------------------
-# File Upload and Data Preview
-# ---------------------------
 
 st.markdown("""
 Upload a CSV or Excel file and ask questions about your data.  
 The AI agent will analyze your dataset and return either data tables or interactive charts.
 """)
+
+# Sidebar for API Key and Options
+st.sidebar.header("Settings")
+st.session_state["OPENAI_API_KEY"] = st.sidebar.text_input(
+    "OpenAI API Key",
+    type="password",
+    help="Your OpenAI API key is required for the app to function.",
+)
+
+enable_starter_insights = st.sidebar.checkbox(
+    "Enable Starter Insights (automatic plots)", value=True
+)
+
+model_option = st.sidebar.selectbox("Choose OpenAI model", MODEL_LIST, index=0)
+
+# ---------------------------
+# Validate API Key
+# ---------------------------
+
+if st.session_state["OPENAI_API_KEY"]:
+    client = OpenAI(api_key=st.session_state["OPENAI_API_KEY"])
+    try:
+        client.models.list()
+        st.success("API Key is valid!")
+    except Exception as e:
+        st.error(f"Invalid API Key: {e}")
+        st.stop()
+else:
+    st.info("Please enter your OpenAI API Key to proceed.")
+    st.stop()
+
+llm = ChatOpenAI(model=model_option, api_key=st.session_state["OPENAI_API_KEY"])
+
+# ---------------------------
+# File Upload
+# ---------------------------
 
 uploaded_file = st.file_uploader(
     "Choose a CSV or Excel file", type=["csv", "xlsx", "xls"]
@@ -130,26 +97,18 @@ if "plots" not in st.session_state:
 if "dataframes" not in st.session_state:
     st.session_state.dataframes = []
 
-
 def display_chat_history():
     for msg in msgs.messages:
         with st.chat_message(msg.type):
             if "PLOT_INDEX:" in msg.content:
                 plot_index = int(msg.content.split("PLOT_INDEX:")[1])
-                st.plotly_chart(
-                    st.session_state.plots[plot_index], key=f"history_plot_{plot_index}"
-                )
+                st.plotly_chart(st.session_state.plots[plot_index], key=f"history_plot_{plot_index}")
             elif "DATAFRAME_INDEX:" in msg.content:
                 df_index = int(msg.content.split("DATAFRAME_INDEX:")[1])
-                st.dataframe(
-                    st.session_state.dataframes[df_index],
-                    key=f"history_dataframe_{df_index}",
-                )
+                st.dataframe(st.session_state.dataframes[df_index], key=f"history_dataframe_{df_index}")
             else:
                 st.write(msg.content)
 
-
-# Render current messages from StreamlitChatMessageHistory
 display_chat_history()
 
 # ---------------------------
@@ -174,7 +133,89 @@ pandas_data_analyst = PandasDataAnalyst(
 )
 
 # ---------------------------
-# Chat Input and Agent Invocation
+# Starter Insights (Auto-generated)
+# ---------------------------
+
+if enable_starter_insights:
+    st.subheader("Starter Insights")
+    starter_prompt = f"""
+    You are a data analyst AI. The dataset has the following columns: {', '.join(df.columns)}.
+
+    Please generate exactly 3 distinct starter prompts for analyzing this dataset.
+    Each prompt should be a dictionary with:
+
+    - "prompt": a natural language instruction for analyzing the data
+    - "chart_type": either "line", "bar", "pie", "scatter", or "table" (optional, default "auto")
+
+    Return your output ONLY as valid JSON:
+    [
+    {{"prompt": "...", "chart_type": "..."}},
+    {{"prompt": "...", "chart_type": "..."}},
+    {{"prompt": "...", "chart_type": "..."}}
+    ]
+
+    Do not include any explanation or extra text.
+    """
+
+
+    try:
+        starter_result = llm.invoke(starter_prompt)
+        # Handle AIMessage object
+        if hasattr(starter_result, "content"):
+            starter_text = starter_result.content
+        else:
+            starter_text = str(starter_result)
+
+        import re
+
+        try:
+            # Remove any code blocks or extra backticks
+            starter_text_clean = re.sub(r"```.*?```", "", starter_text, flags=re.DOTALL).strip()
+            starter_prompts = json.loads(starter_text_clean)
+        except Exception as e:
+            st.warning("Failed to parse starter insights as JSON, falling back to lines.")
+            starter_prompts = [
+                {"prompt": line.strip(), "chart_type": "auto"}
+                for line in starter_text_clean.split("\n") if line.strip()
+            ]
+
+
+        # Generate plots for starter prompts
+        for i, item in enumerate(starter_prompts):
+            prompt_text = item.get("prompt")
+            chart_type = item.get("chart_type", "auto")
+
+            if not prompt_text:
+                continue
+
+            st.markdown(f"**Starter Prompt {i+1}:** {prompt_text}")
+            pandas_data_analyst.invoke_agent(user_instructions=prompt_text, data_raw=df)
+            result = pandas_data_analyst.get_response()
+
+            routing = result.get("routing_preprocessor_decision")
+            if routing == "chart" and not result.get("plotly_error", False):
+                plot_data = result.get("plotly_graph")
+                if plot_data:
+                    plot_obj = pio.from_json(json.dumps(plot_data)) if isinstance(plot_data, dict) else plot_data
+                    plot_index = len(st.session_state.plots)
+                    st.session_state.plots.append(plot_obj)
+                    msgs.add_ai_message(f"PLOT_INDEX:{plot_index}")
+                    st.plotly_chart(plot_obj)
+            elif routing == "table":
+                data_wrangled = result.get("data_wrangled")
+                if data_wrangled is not None:
+                    if not isinstance(data_wrangled, pd.DataFrame):
+                        data_wrangled = pd.DataFrame(data_wrangled)
+                    df_index = len(st.session_state.dataframes)
+                    st.session_state.dataframes.append(data_wrangled)
+                    msgs.add_ai_message(f"DATAFRAME_INDEX:{df_index}")
+                    st.dataframe(data_wrangled)
+
+    except Exception as e:
+        st.error(f"Starter insights generation failed: {e}")
+
+# ---------------------------
+# Chat Input for User Queries
 # ---------------------------
 
 if question := st.chat_input("Enter your question here:", key="query_input"):
@@ -187,80 +228,51 @@ if question := st.chat_input("Enter your question here:", key="query_input"):
         msgs.add_user_message(question)
 
         try:
-            pandas_data_analyst.invoke_agent(
-                user_instructions=question,
-                data_raw=df,
-            )
+            pandas_data_analyst.invoke_agent(user_instructions=question, data_raw=df)
             result = pandas_data_analyst.get_response()
         except Exception as e:
             st.chat_message("ai").write(
                 "An error occurred while processing your query. Please try again."
             )
-            msgs.add_ai_message(
-                "An error occurred while processing your query. Please try again."
-            )
+            msgs.add_ai_message("An error occurred while processing your query. Please try again.")
             st.stop()
 
         routing = result.get("routing_preprocessor_decision")
 
         if routing == "chart" and not result.get("plotly_error", False):
-            # Process chart result
             plot_data = result.get("plotly_graph")
             if plot_data:
-                # Convert dictionary to JSON string if needed
-                if isinstance(plot_data, dict):
-                    plot_json = json.dumps(plot_data)
-                else:
-                    plot_json = plot_data
-                plot_obj = pio.from_json(plot_json)
-                response_text = "Returning the generated chart."
-                # Store the chart
+                plot_obj = pio.from_json(json.dumps(plot_data)) if isinstance(plot_data, dict) else plot_data
                 plot_index = len(st.session_state.plots)
                 st.session_state.plots.append(plot_obj)
-                msgs.add_ai_message(response_text)
                 msgs.add_ai_message(f"PLOT_INDEX:{plot_index}")
-                st.chat_message("ai").write(response_text)
                 st.plotly_chart(plot_obj)
             else:
                 st.chat_message("ai").write("The agent did not return a valid chart.")
                 msgs.add_ai_message("The agent did not return a valid chart.")
 
         elif routing == "table":
-            # Process table result
             data_wrangled = result.get("data_wrangled")
             if data_wrangled is not None:
-                response_text = "Returning the data table."
-                # Ensure data_wrangled is a DataFrame
                 if not isinstance(data_wrangled, pd.DataFrame):
                     data_wrangled = pd.DataFrame(data_wrangled)
                 df_index = len(st.session_state.dataframes)
                 st.session_state.dataframes.append(data_wrangled)
-                msgs.add_ai_message(response_text)
                 msgs.add_ai_message(f"DATAFRAME_INDEX:{df_index}")
-                st.chat_message("ai").write(response_text)
                 st.dataframe(data_wrangled)
             else:
                 st.chat_message("ai").write("No table data was returned by the agent.")
                 msgs.add_ai_message("No table data was returned by the agent.")
         else:
-            # Fallback if routing decision is unclear or if chart error occurred
             data_wrangled = result.get("data_wrangled")
             if data_wrangled is not None:
-                response_text = (
-                    "I apologize. There was an issue with generating the chart. "
-                    "Returning the data table instead."
-                )
                 if not isinstance(data_wrangled, pd.DataFrame):
                     data_wrangled = pd.DataFrame(data_wrangled)
                 df_index = len(st.session_state.dataframes)
                 st.session_state.dataframes.append(data_wrangled)
-                msgs.add_ai_message(response_text)
                 msgs.add_ai_message(f"DATAFRAME_INDEX:{df_index}")
-                st.chat_message("ai").write(response_text)
                 st.dataframe(data_wrangled)
             else:
-                response_text = (
-                    "An error occurred while processing your query. Please try again."
-                )
+                response_text = "An error occurred while processing your query. Please try again."
                 msgs.add_ai_message(response_text)
                 st.chat_message("ai").write(response_text)
